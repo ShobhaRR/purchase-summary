@@ -16,7 +16,30 @@ npm install
 npm run dev
 ```
 
-## Deploy to Netlify (upload project)
+## Deploy to Netlify from GitHub (recommended)
+
+The code is at <https://github.com/ShobhaRR/purchase-summary>. Build settings are in `netlify.toml`, so Netlify picks them up automatically.
+
+1. Log in at <https://app.netlify.com>.
+2. Click **Add new site → Import an existing project → GitHub**, and allow Netlify to access your GitHub account if asked.
+3. Pick the **`purchase-summary`** repository.
+4. Check the settings (they come from `netlify.toml`):
+   - Branch: `main`
+   - Build command: `npm run build`
+   - Publish directory: `dist`
+5. Click **Deploy**. After a minute you get a link like `https://something.netlify.app`.
+
+To update the site, push your changes to GitHub; Netlify rebuilds and redeploys automatically:
+
+```bash
+git add -A
+git commit -m "Describe your change"
+git push
+```
+
+Optional: in Netlify, **Site configuration → Change site name** gives you a nicer link.
+
+## Deploy to Netlify by upload (drag & drop)
 
 1. Build the site:
    ```bash
