@@ -6,16 +6,21 @@
  */
 
 const SALES = 'Sales'
-const PURCHASES = 'Purchases'
+const PURCHASES = 'Expenses'
+const OLD_PURCHASES = 'Purchases' // tab name used by the first version
 const SUMMARY = 'Summary'
 
 const SALES_FIELDS = ['id', 'date', 'orders', 'total', 'upi', 'card', 'cash', 'remarks']
 const SALES_HEADERS = ['ID', 'Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'Remarks', 'Last Updated']
 const SALES_NUMBERS = ['orders', 'total', 'upi', 'card', 'cash']
 
-const PURCHASE_FIELDS = ['id', 'date', 'item', 'supplier', 'amount', 'mode', 'remarks']
-const PURCHASE_HEADERS = ['ID', 'Date', 'Item / Description', 'Shop / Supplier', 'Amount', 'Payment Mode', 'Remarks', 'Last Updated']
+// Expenses (called "purchases" in the app's code)
+const PURCHASE_FIELDS = ['id', 'date', 'category', 'item', 'amount', 'mode', 'remarks']
+const PURCHASE_HEADERS = ['ID', 'Date', 'Category', 'Description', 'Amount', 'Payment Mode', 'Remarks', 'Last Updated']
 const PURCHASE_NUMBERS = ['amount']
+const CATEGORIES = ['Rent', 'Emp Salary', 'Mob Recharge', 'Management Fees', 'Purchase', 'Other']
+const MODES = ['Cash', 'UPI', 'Card']
+const SUMMARY_HEADERS = ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total Expenses', 'Balance (Sales − Expenses)']
 
 /* ---------------- menu & setup ---------------- */
 
@@ -55,9 +60,52 @@ function checkKey_(key) {
 function ensureSheets_() {
   const ss = SpreadsheetApp.getActive()
   const sales = ensureSheet_(ss, SALES, SALES_HEADERS, 'D:G')
+  migrateExpenses_(ss)
+  const isNew = !ss.getSheetByName(PURCHASES)
   const purchases = ensureSheet_(ss, PURCHASES, PURCHASE_HEADERS, 'E:E')
-  if (!ss.getSheetByName(SUMMARY)) buildSummary_(ss.insertSheet(SUMMARY))
+  if (isNew) addExpenseDropdowns_(purchases)
+  const summary = ss.getSheetByName(SUMMARY)
+  if (!summary) buildSummary_(ss.insertSheet(SUMMARY))
+  else if (summary.getRange('G1').getValue() !== SUMMARY_HEADERS[6]) {
+    summary.getRange(1, 1, 1, SUMMARY_HEADERS.length).setValues([SUMMARY_HEADERS])
+  }
   return { sales, purchases }
+}
+
+/**
+ * First version had a "Purchases" tab with Item / Supplier columns.
+ * Rename it to "Expenses" (formulas follow automatically) and switch to Category / Description:
+ * old rows become category "Purchase" with the supplier added to the description.
+ */
+function migrateExpenses_(ss) {
+  let sh = ss.getSheetByName(PURCHASES)
+  const old = ss.getSheetByName(OLD_PURCHASES)
+  if (!sh && old) {
+    old.setName(PURCHASES)
+    sh = old
+  }
+  if (!sh || sh.getLastRow() === 0) return
+  if (sh.getRange(1, 3).getValue() !== 'Item / Description') return
+  const n = sh.getLastRow() - 1
+  if (n > 0) {
+    const range = sh.getRange(2, 3, n, 2)
+    range.setValues(
+      range.getValues().map(([item, supplier]) => {
+        if (item === '' && supplier === '') return ['', '']
+        return ['Purchase', supplier ? item + ' – ' + supplier : item]
+      }),
+    )
+  }
+  sh.getRange(1, 1, 1, PURCHASE_HEADERS.length).setValues([PURCHASE_HEADERS]).setFontWeight('bold')
+  addExpenseDropdowns_(sh)
+}
+
+/** Dropdowns for typing directly into the Expenses tab. */
+function addExpenseDropdowns_(sh) {
+  const list = (values) =>
+    SpreadsheetApp.newDataValidation().requireValueInList(values, true).setAllowInvalid(false).build()
+  sh.getRange('C2:C').setDataValidation(list(CATEGORIES))
+  sh.getRange('F2:F').setDataValidation(list(MODES))
 }
 
 function ensureSheet_(ss, name, headers, moneyCols) {
@@ -74,20 +122,20 @@ function ensureSheet_(ss, name, headers, moneyCols) {
 }
 
 function buildSummary_(sh) {
-  const headers = ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total Purchases', 'Balance (Sales − Purchases)']
+  const headers = SUMMARY_HEADERS
   sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold')
   sh.setFrozenRows(1)
   const sumOf = (sheet, col) =>
     `=ARRAYFORMULA(IF(A2:A="",,SUMIFS(${sheet}!${col}:${col},${sheet}!B:B,A2:A)))`
   sh.getRange('A2').setFormula(
-    '=IFERROR(SORT(UNIQUE(FILTER(VSTACK(Sales!B2:B,Purchases!B2:B),VSTACK(Sales!B2:B,Purchases!B2:B)<>"")),1,FALSE),"")',
+    '=IFERROR(SORT(UNIQUE(FILTER(VSTACK(Sales!B2:B,Expenses!B2:B),VSTACK(Sales!B2:B,Expenses!B2:B)<>"")),1,FALSE),"")',
   )
   sh.getRange('B2').setFormula(sumOf('Sales', 'C'))
   sh.getRange('C2').setFormula(sumOf('Sales', 'D'))
   sh.getRange('D2').setFormula(sumOf('Sales', 'G'))
   sh.getRange('E2').setFormula(sumOf('Sales', 'E'))
   sh.getRange('F2').setFormula(sumOf('Sales', 'F'))
-  sh.getRange('G2').setFormula(sumOf('Purchases', 'E'))
+  sh.getRange('G2').setFormula(sumOf('Expenses', 'E'))
   sh.getRange('H2').setFormula('=ARRAYFORMULA(IF(A2:A="",,C2:C-G2:G))')
   sh.getRange('A:A').setNumberFormat('yyyy-mm-dd')
   sh.getRange('C:H').setNumberFormat('#,##0.00')

@@ -528,3 +528,41 @@ a.btn {
   text-decoration: none;
   color: inherit;
 }
+
+/* ---------- expense form ---------- */
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+select {
+  font: inherit;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 400;
+  min-width: 0;
+}
+select:focus {
+  outline: 2px solid var(--primary-soft);
+  border-color: var(--primary);
+}
+select.placeholder {
+  color: var(--muted);
+}
+select option {
+  color: var(--text);
+}
+.cat {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.chips + .chips {
+  margin-top: -4px;
+}

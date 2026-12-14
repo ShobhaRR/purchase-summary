@@ -3,11 +3,11 @@ import {
   Download,
   LayoutDashboard,
   Receipt,
-  ShoppingBag,
+  Wallet,
   Store,
 } from 'lucide-react'
 import SalesTab from './components/SalesTab.jsx'
-import PurchasesTab from './components/PurchasesTab.jsx'
+import ExpenseTab from './components/ExpenseTab.jsx'
 import SummaryTab from './components/SummaryTab.jsx'
 import { SheetLink, SyncBadge, SyncError } from './components/SyncStatus.jsx'
 import { useShopData } from './useShopData.js'
@@ -17,7 +17,7 @@ import './App.css'
 const TABS = [
   { id: 'summary', label: 'Summary', icon: LayoutDashboard },
   { id: 'sales', label: 'Sales', icon: Receipt },
-  { id: 'purchases', label: 'Purchases', icon: ShoppingBag },
+  { id: 'expense', label: 'Expense', icon: Wallet },
 ]
 
 export default function App() {
@@ -46,7 +46,7 @@ export default function App() {
           <Store size={26} />
           <div>
             <h1>Mugberry Shop</h1>
-            <p>Daily sales &amp; purchases</p>
+            <p>Daily sales &amp; expenses</p>
           </div>
         </div>
         <div className="topbar-actions no-print">
@@ -75,9 +75,7 @@ export default function App() {
       <main>
         {tab === 'summary' && <SummaryTab sales={sales} purchases={purchases} />}
         {tab === 'sales' && <SalesTab sales={sales} dispatch={dispatch} />}
-        {tab === 'purchases' && (
-          <PurchasesTab purchases={purchases} dispatch={dispatch} />
-        )}
+        {tab === 'expense' && <ExpenseTab purchases={purchases} dispatch={dispatch} />}
       </main>
 
       <footer className="foot no-print">

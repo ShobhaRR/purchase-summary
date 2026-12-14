@@ -106,7 +106,7 @@ export default function SummaryTab({ sales, purchases }) {
 
   const exportCSV = () => {
     const data = [
-      ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total Purchases', 'Balance (Sales - Purchases)'],
+      ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total Expenses', 'Balance (Sales - Expenses)'],
       ...days
         .slice()
         .reverse()
@@ -151,13 +151,13 @@ export default function SummaryTab({ sales, purchases }) {
 
         <div className="kpis">
           <Kpi icon={TrendingUp} label="Total sales" value={money(t.sales)} sub={`${t.orders} orders`} tone="green" />
-          <Kpi icon={ShoppingBag} label="Total purchases" value={money(t.purchases)} sub={`${t.pCount} purchase${t.pCount === 1 ? '' : 's'}`} tone="orange" />
+          <Kpi icon={ShoppingBag} label="Total expenses" value={money(t.purchases)} sub={`${t.pCount} expense${t.pCount === 1 ? '' : 's'}`} tone="orange" />
           <Kpi icon={Banknote} label="Cash received" value={money(t.cash)} />
           <Kpi icon={Smartphone} label="UPI received" value={money(t.upi)} />
           <Kpi icon={CreditCard} label="Card received" value={money(t.card)} />
           <Kpi
             icon={balance >= 0 ? TrendingUp : TrendingDown}
-            label="Balance (Sales − Purchases)"
+            label="Balance (Sales − Expenses)"
             value={money(balance)}
             tone={balance >= 0 ? 'green' : 'red'}
             big
@@ -167,9 +167,9 @@ export default function SummaryTab({ sales, purchases }) {
         <div className="cash-note">
           <Wallet size={16} />
           <span>
-            Cash in hand (cash sales − cash purchases): <b className={cashInHand < 0 ? 'neg' : ''}>{money(cashInHand)}</b>
+            Cash in hand (cash sales − cash expenses): <b className={cashInHand < 0 ? 'neg' : ''}>{money(cashInHand)}</b>
           </span>
-          <span className="muted">· Purchases paid by UPI {money(t.pUpi)} · Card {money(t.pCard)}</span>
+          <span className="muted">· Expenses paid by UPI {money(t.pUpi)} · Card {money(t.pCard)}</span>
         </div>
       </section>
 
@@ -178,7 +178,7 @@ export default function SummaryTab({ sales, purchases }) {
           <h2>Day by day</h2>
         </div>
         {days.length === 0 ? (
-          <p className="empty">No sales or purchases in this period.</p>
+          <p className="empty">No sales or expenses in this period.</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -190,7 +190,7 @@ export default function SummaryTab({ sales, purchases }) {
                   <th className="num">Cash</th>
                   <th className="num">UPI</th>
                   <th className="num">Card</th>
-                  <th className="num">Purchases</th>
+                  <th className="num">Expenses</th>
                   <th className="num">Balance</th>
                 </tr>
               </thead>

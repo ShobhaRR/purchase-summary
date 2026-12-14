@@ -84,3 +84,5 @@ export function toCSV(rows) {
 }
 
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Card']
+
+export const EXPENSE_CATEGORIES = ['Rent', 'Emp Salary', 'Mob Recharge', 'Management Fees', 'Purchase', 'Other']

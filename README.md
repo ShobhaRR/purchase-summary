@@ -1,10 +1,10 @@
-# Mugberry Shop – Daily Sales & Purchases
+# Mugberry Shop – Daily Sales & Expenses
 
-A small web app to record daily shop sales and purchases and see a daily summary.
+A small web app to record daily shop sales and expenses and see a daily summary.
 
 - **Sales** – date, number of orders, total, UPI / Card / Cash split, remarks
-- **Purchases** – date, item, shop / supplier, amount, payment mode (Cash / UPI / Card), remarks
-- **Summary** – total sales, total purchases, cash / UPI / card received, balance (sales − purchases), cash in hand, for today, yesterday, this week, this month or any date range
+- **Expense** – date, category (Rent, Emp Salary, Mob Recharge, Management Fees, Purchase, Other), description, amount, payment mode (Cash / UPI / Card), remarks
+- **Summary** – total sales, total expenses, cash / UPI / card received, balance (sales − expenses), cash in hand, for today, yesterday, this week, this month or any date range
 - CSV export for every list, print view, and **Backup** (JSON file)
 
 - Everything is saved to a shared **Google Sheet**, so all devices and people see the same data (see *Google Sheet setup*)
@@ -13,7 +13,7 @@ A small web app to record daily shop sales and purchases and see a daily summary
 
 All entries are saved to one shared Google Sheet. Everyone who opens the app sees and adds to the same data; there is nothing to set up on each phone or computer. The app keeps a small copy on each device so it opens fast, and if the internet drops, new entries wait on that device and are sent to the sheet when it is back.
 
-The sheet gets three tabs: **Sales**, **Purchases** and **Summary** (day-by-day totals calculated with formulas).
+The sheet gets three tabs: **Sales**, **Expenses** and **Summary** (day-by-day totals calculated with formulas).
 
 **One-time setup:**
 
@@ -34,7 +34,7 @@ For local development, copy `.env.example` to `.env.local` and fill in the same 
 Notes:
 - Anyone who has the app's link can add, edit and delete entries. Only share the Netlify link with people who should do that. The Google Sheet itself stays private unless you share it.
 - Google Sheets keeps its own history (**File → Version history**) if something needs undoing.
-- You can type rows directly into the Sales / Purchases tabs (leave the ID column empty; the app fills it in). Keep dates as `YYYY-MM-DD` and payment mode as `Cash`, `UPI` or `Card`.
+- You can type rows directly into the Sales / Expenses tabs (leave the ID column empty; the app fills it in). Keep dates as `YYYY-MM-DD`; Category and Payment Mode have dropdowns.
 - If you change `Code.gs` later: **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. The URL stays the same.
 
 ## Run locally

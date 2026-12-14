@@ -1,4 +1,4 @@
-import { num } from './utils.js'
+import { EXPENSE_CATEGORIES, num } from './utils.js'
 
 const REACH_ERROR =
   'Could not reach the Google Sheet. Check the Web app URL, that the deployment has access "Anyone", and your internet connection.'
@@ -28,8 +28,8 @@ const normSale = (s) => ({
 const normPurchase = (p) => ({
   id: String(p.id),
   date: String(p.date),
+  category: EXPENSE_CATEGORIES.includes(p.category) ? p.category : 'Other',
   item: p.item ? String(p.item) : '',
-  supplier: p.supplier ? String(p.supplier) : '',
   amount: num(p.amount),
   mode: ['Cash', 'UPI', 'Card'].includes(p.mode) ? p.mode : 'Cash',
   remarks: p.remarks ? String(p.remarks) : '',
