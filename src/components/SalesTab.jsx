@@ -24,7 +24,7 @@ const emptyForm = () => ({
 
 const SPLIT = ['upi', 'card', 'cash']
 
-export default function SalesTab({ sales, setSales }) {
+export default function SalesTab({ sales, dispatch }) {
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState(null)
   const [totalTouched, setTotalTouched] = useState(false)
@@ -73,14 +73,14 @@ export default function SalesTab({ sales, setSales }) {
       return setError('Amounts cannot be negative.')
 
     if (editingId) {
-      setSales((list) => list.map((s) => (s.id === editingId ? { ...rec, id: editingId } : s)))
+      dispatch({ action: 'saveSale', record: { ...rec, id: editingId } })
     } else {
       if (
         sales.some((s) => s.date === rec.date) &&
         !confirm(`A sales entry for ${fmtDate(rec.date)} already exists. Add another one for the same day?`)
       )
         return
-      setSales((list) => [...list, { ...rec, id: uid() }])
+      dispatch({ action: 'saveSale', record: { ...rec, id: uid() } })
     }
     setMonth(rec.date.slice(0, 7))
     reset()
@@ -104,7 +104,7 @@ export default function SalesTab({ sales, setSales }) {
 
   const remove = (s) => {
     if (!confirm(`Delete the sales entry for ${fmtDate(s.date)} (${money(s.total)})?`)) return
-    setSales((list) => list.filter((x) => x.id !== s.id))
+    dispatch({ action: 'deleteSale', id: s.id })
     if (editingId === s.id) reset()
   }
 

@@ -10,7 +10,9 @@ import {
 import SalesTab from './components/SalesTab.jsx'
 import PurchasesTab from './components/PurchasesTab.jsx'
 import SummaryTab from './components/SummaryTab.jsx'
-import { downloadFile, todayISO, useStoredList } from './utils.js'
+import SheetPanel, { SheetBadge } from './components/SheetPanel.jsx'
+import { useShopData } from './useShopData.js'
+import { downloadFile, todayISO } from './utils.js'
 import './App.css'
 
 const TABS = [
@@ -21,8 +23,8 @@ const TABS = [
 
 export default function App() {
   const [tab, setTab] = useState('summary')
-  const [sales, setSales] = useStoredList('shop.sales')
-  const [purchases, setPurchases] = useStoredList('shop.purchases')
+  const { sales, purchases, dispatch, sheet } = useShopData()
+  const [showSheet, setShowSheet] = useState(false)
   const fileRef = useRef(null)
 
   const backup = () => {
@@ -50,11 +52,11 @@ export default function App() {
         throw new Error('invalid')
       }
       const ok = confirm(
-        `Restore ${data.sales.length} sales and ${data.purchases.length} purchases from this backup?\n\nThis replaces the data currently in this browser.`,
+        `Restore ${data.sales.length} sales and ${data.purchases.length} purchases from this backup?\n\nThis replaces the data currently in this browser` +
+          (sheet.config ? ' AND in the Google Sheet.' : '.'),
       )
       if (!ok) return
-      setSales(data.sales)
-      setPurchases(data.purchases)
+      dispatch({ action: 'replaceAll', sales: data.sales, purchases: data.purchases })
     } catch {
       alert('That file is not a valid shop backup.')
     }
@@ -71,6 +73,7 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-actions no-print">
+          <SheetBadge sheet={sheet} onClick={() => setShowSheet((v) => !v)} />
           <button className="btn ghost" onClick={backup} title="Download all data as a backup file">
             <Download size={16} /> Backup
           </button>
@@ -80,6 +83,8 @@ export default function App() {
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={restore} />
         </div>
       </header>
+
+      {showSheet && <SheetPanel sheet={sheet} onClose={() => setShowSheet(false)} />}
 
       <nav className="tabs no-print">
         {TABS.map(({ id, label, icon: Icon }) => (
@@ -95,14 +100,16 @@ export default function App() {
 
       <main>
         {tab === 'summary' && <SummaryTab sales={sales} purchases={purchases} />}
-        {tab === 'sales' && <SalesTab sales={sales} setSales={setSales} />}
+        {tab === 'sales' && <SalesTab sales={sales} dispatch={dispatch} />}
         {tab === 'purchases' && (
-          <PurchasesTab purchases={purchases} setPurchases={setPurchases} />
+          <PurchasesTab purchases={purchases} dispatch={dispatch} />
         )}
       </main>
 
       <footer className="foot no-print">
-        Data is saved in this browser. Use <b>Backup</b> regularly to keep a copy or move it to another device.
+        {sheet.config
+          ? 'Data is saved to your Google Sheet and kept in this browser for offline use.'
+          : 'Data is saved only in this browser. Connect a Google Sheet or use Backup regularly to keep a copy.'}
       </footer>
     </div>
   )

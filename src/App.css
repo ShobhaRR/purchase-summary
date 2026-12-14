@@ -440,3 +440,84 @@ tfoot td {
     break-inside: avoid;
   }
 }
+
+/* ---------- Google Sheet sync ---------- */
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sync-badge .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.sync-badge.ok {
+  color: var(--green);
+  background: var(--green-soft);
+  border-color: #c9ebd6;
+}
+.sync-badge.ok .dot {
+  background: var(--green);
+}
+.sync-badge.busy {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.sync-badge.busy .dot {
+  background: var(--primary);
+  animation: pulse 1s infinite;
+}
+.sync-badge.err {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: #f6caca;
+}
+.sync-badge.err .dot {
+  background: var(--red);
+}
+.sync-badge.off {
+  color: var(--muted);
+}
+.sheet-panel {
+  margin-bottom: 16px;
+  border-color: var(--primary);
+}
+.small {
+  font-size: 0.85rem;
+}
+.success {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  background: var(--green-soft);
+  color: var(--green);
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (max-width: 600px) {
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+}

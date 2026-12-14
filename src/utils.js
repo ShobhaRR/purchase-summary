@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react'
-
 /** Today's date as YYYY-MM-DD in local time. */
 export function todayISO(offsetDays = 0) {
   const d = new Date()
@@ -83,22 +81,6 @@ export function toCSV(rows) {
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\n')
-}
-
-/** A list kept in localStorage. */
-export function useStoredList(key) {
-  const [list, setList] = useState(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(key))
-      return Array.isArray(v) ? v : []
-    } catch {
-      return []
-    }
-  })
-  useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(list))
-  }, [key, list])
-  return [list, setList]
 }
 
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Card']

@@ -22,7 +22,7 @@ const emptyForm = (keep = {}) => ({
   remarks: '',
 })
 
-export default function PurchasesTab({ purchases, setPurchases }) {
+export default function PurchasesTab({ purchases, dispatch }) {
   const [form, setForm] = useState(() => emptyForm())
   const [editingId, setEditingId] = useState(null)
   const [error, setError] = useState('')
@@ -64,10 +64,10 @@ export default function PurchasesTab({ purchases, setPurchases }) {
     if (rec.amount <= 0) return setError('Enter the purchase amount.')
 
     if (editingId) {
-      setPurchases((list) => list.map((p) => (p.id === editingId ? { ...rec, id: editingId } : p)))
+      dispatch({ action: 'savePurchase', record: { ...rec, id: editingId } })
       reset()
     } else {
-      setPurchases((list) => [...list, { ...rec, id: uid() }])
+      dispatch({ action: 'savePurchase', record: { ...rec, id: uid() } })
       // keep date & payment mode so several purchases for one day are quick to enter
       reset({ date: rec.date, mode: rec.mode })
     }
@@ -90,7 +90,7 @@ export default function PurchasesTab({ purchases, setPurchases }) {
 
   const remove = (p) => {
     if (!confirm(`Delete purchase "${p.item}" on ${fmtDate(p.date)} (${money(p.amount)})?`)) return
-    setPurchases((list) => list.filter((x) => x.id !== p.id))
+    dispatch({ action: 'deletePurchase', id: p.id })
     if (editingId === p.id) reset()
   }
 
