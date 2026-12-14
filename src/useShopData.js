@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sheetLoad, sheetSend } from './sheetApi.js'
 
+/**
+ * The shared Google Sheet everyone's app saves to.
+ * Set these in Netlify (Site configuration → Environment variables) or in `.env.local` for development.
+ */
+export const SHEET = {
+  url: import.meta.env.VITE_SHEET_URL || '',
+  key: import.meta.env.VITE_SHEET_KEY || '',
+}
+export const SHEET_LINK = import.meta.env.VITE_SHEET_LINK || ''
+export const SHEET_CONFIGURED = Boolean(SHEET.url && SHEET.key)
+
 function readJSON(key, fallback) {
   try {
     const v = JSON.parse(localStorage.getItem(key))
@@ -29,8 +40,6 @@ function applyOp(data, op) {
         sales: op.sales.reduce(upsert, data.sales),
         purchases: op.purchases.reduce(upsert, data.purchases),
       }
-    case 'replaceAll':
-      return { sales: op.sales, purchases: op.purchases }
     default:
       return data
   }
@@ -39,21 +48,21 @@ function applyOp(data, op) {
 const REFRESH_EVERY_MS = 30_000
 
 /**
- * Shop data kept in this browser and, when connected, in a Google Sheet.
- * Changes show immediately, are queued (survives reloads / offline) and sent to the sheet in order.
+ * Shop data stored in the shared Google Sheet.
+ * Changes show immediately and are sent to the sheet in order. If the internet drops, they wait
+ * (also across reloads) and are sent when it is back. A copy of the sheet is cached so the app opens fast.
  */
 export function useShopData() {
   const [data, setData] = useState(() => ({
     sales: readJSON('shop.sales', []),
     purchases: readJSON('shop.purchases', []),
   }))
-  const [config, setConfigState] = useState(() => readJSON('shop.sheet', null))
   const [pendingCount, setPendingCount] = useState(() => readJSON('shop.pending', []).length)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState(SHEET_CONFIGURED ? '' : 'The Google Sheet is not set up for this site.')
   const [lastSync, setLastSync] = useState(null)
 
-  const configRef = useRef(config)
   const pendingRef = useRef(readJSON('shop.pending', []))
   const flushingRef = useRef(false)
   const lastLoadRef = useRef(0)
@@ -69,23 +78,15 @@ export function useShopData() {
     setPendingCount(list.length)
   }
 
-  const setConfig = (cfg) => {
-    configRef.current = cfg
-    if (cfg) localStorage.setItem('shop.sheet', JSON.stringify(cfg))
-    else localStorage.removeItem('shop.sheet')
-    setConfigState(cfg)
-  }
-
   /** Sends queued changes to the sheet, oldest first. Returns true when nothing is left. */
   const flush = useCallback(async () => {
-    const cfg = configRef.current
-    if (!cfg) return true
+    if (!SHEET_CONFIGURED) return false
     if (flushingRef.current) return false
     flushingRef.current = true
     setBusy(true)
     try {
       while (pendingRef.current.length) {
-        await sheetSend(cfg, pendingRef.current[0])
+        await sheetSend(SHEET, pendingRef.current[0])
         setPending(pendingRef.current.slice(1))
       }
       setError('')
@@ -102,15 +103,30 @@ export function useShopData() {
 
   /** Reloads everything from the sheet (after sending anything still queued). */
   const refresh = useCallback(async () => {
-    const cfg = configRef.current
-    if (!cfg || flushingRef.current) return
+    if (!SHEET_CONFIGURED || flushingRef.current) return
     if (pendingRef.current.length && !(await flush())) return
     lastLoadRef.current = Date.now()
     setBusy(true)
     try {
-      const remote = await sheetLoad(cfg)
-      // re-apply anything queued while we were loading, so it doesn't vanish from view
+      const remote = await sheetLoad(SHEET)
+
+      // One time per device: upload entries made before the app used the shared sheet.
+      if (!localStorage.getItem('shop.migrated')) {
+        const cached = { sales: readJSON('shop.sales', []), purchases: readJSON('shop.purchases', []) }
+        const rs = new Set(remote.sales.map((s) => s.id))
+        const rp = new Set(remote.purchases.map((p) => p.id))
+        const sales = cached.sales.filter((s) => s.id && !rs.has(s.id))
+        const purchases = cached.purchases.filter((p) => p.id && !rp.has(p.id))
+        if (sales.length || purchases.length) {
+          setPending([...pendingRef.current, { action: 'saveMany', sales, purchases }])
+        }
+        localStorage.setItem('shop.migrated', '1')
+        localStorage.removeItem('shop.sheet') // old per-device connection setting
+      }
+
+      // re-apply anything not yet in the sheet, so it doesn't vanish from view
       setData(pendingRef.current.reduce(applyOp, remote))
+      setLoaded(true)
       setError('')
       setLastSync(new Date())
     } catch (e) {
@@ -118,60 +134,23 @@ export function useShopData() {
     } finally {
       setBusy(false)
     }
+    if (pendingRef.current.length) flush()
   }, [flush])
 
   /** Make a change: shown right away, then saved to the sheet. */
   const dispatch = useCallback(
     (op) => {
       setData((d) => applyOp(d, op))
-      if (configRef.current) {
-        setPending([...pendingRef.current, op])
-        flush()
-      }
+      setPending([...pendingRef.current, op])
+      flush()
     },
     [flush],
   )
 
-  /**
-   * Connect to a sheet. Entries that exist only in this browser are uploaded,
-   * and entries already in the sheet are brought into this browser.
-   */
-  const connect = async (url, key) => {
-    const cfg = { url: url.trim(), key: key.trim() }
-    const remote = await sheetLoad(cfg) // throws with a readable message if it fails
-    const remoteSales = new Set(remote.sales.map((s) => s.id))
-    const remotePurchases = new Set(remote.purchases.map((p) => p.id))
-    const localSales = data.sales.filter((s) => !remoteSales.has(s.id))
-    const localPurchases = data.purchases.filter((p) => !remotePurchases.has(p.id))
-
-    setPending([])
-    setConfig(cfg)
-    setData({
-      sales: [...remote.sales, ...localSales],
-      purchases: [...remote.purchases, ...localPurchases],
-    })
-    if (localSales.length || localPurchases.length) {
-      setPending([{ action: 'saveMany', sales: localSales, purchases: localPurchases }])
-      await flush()
-    } else {
-      setLastSync(new Date())
-      setError('')
-    }
-    lastLoadRef.current = Date.now()
-    return { uploaded: localSales.length + localPurchases.length, downloaded: remote.sales.length + remote.purchases.length }
-  }
-
-  const disconnect = () => {
-    setConfig(null)
-    setPending([])
-    setError('')
-    setLastSync(null)
-  }
-
-  // Load from the sheet when the app opens, and again when it comes back into view
-  // (so entries made on another phone / computer show up). Send queued changes when back online.
+  // Load when the app opens and when it comes back into view (to pick up other people's entries);
+  // send waiting changes when the internet is back.
   useEffect(() => {
-    if (!config) return
+    if (!SHEET_CONFIGURED) return
     refresh()
     const onFocus = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastLoadRef.current > REFRESH_EVERY_MS) refresh()
@@ -185,12 +164,12 @@ export function useShopData() {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('online', onOnline)
     }
-  }, [config, refresh, flush])
+  }, [refresh, flush])
 
   return {
     sales: data.sales,
     purchases: data.purchases,
     dispatch,
-    sheet: { config, busy, error, pendingCount, lastSync, connect, disconnect, refresh, flush },
+    sheet: { busy, loaded, error, pendingCount, lastSync, refresh },
   }
 }
