@@ -28,7 +28,7 @@ const SPLIT = ['upi', 'card', 'cash']
 /** Bank amount minus (UPI + Card), or null when the bank amount was not entered. */
 const bankDiff = (bank, upi, card) => (bank == null ? null : round2(bank - upi - card))
 
-function BankDiff({ diff }) {
+export function BankDiff({ diff }) {
   if (diff == null) return <span className="muted">–</span>
   if (Math.abs(diff) < 0.005) return <span className="pos">✓ Matches</span>
   return <span className="neg">{diff > 0 ? '+' : '−'}{money(Math.abs(diff))}</span>

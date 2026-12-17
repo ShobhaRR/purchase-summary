@@ -3,6 +3,7 @@ import {
   Banknote,
   CreditCard,
   Download,
+  Landmark,
   Printer,
   ShoppingBag,
   Smartphone,
@@ -20,6 +21,7 @@ import {
   toCSV,
   todayISO,
 } from '../utils.js'
+import { BankDiff } from './SalesTab.jsx'
 
 const PRESETS = [
   { id: 'today', label: 'Today' },
@@ -49,6 +51,9 @@ const blankDay = (date) => ({
   cash: 0,
   upi: 0,
   card: 0,
+  bank: 0,
+  bankDiff: 0,
+  bankDays: 0,
   purchases: 0,
   pCash: 0,
   pUpi: 0,
@@ -82,6 +87,11 @@ export default function SummaryTab({ sales, purchases }) {
       d.cash += s.cash
       d.upi += s.upi
       d.card += s.card
+      if (s.bank != null) {
+        d.bank += s.bank
+        d.bankDiff += s.bank - s.upi - s.card
+        d.bankDays += 1
+      }
     }
     for (const p of purchases) {
       if (!inRange(p.date)) continue
@@ -102,16 +112,23 @@ export default function SummaryTab({ sales, purchases }) {
 
   const balance = t.sales - t.purchases
   const cashInHand = t.cash - t.pCash
+  const totalBankDiff = t.bankDays ? round2(t.bankDiff) : null
+  const bankSub =
+    totalBankDiff == null
+      ? 'Not entered'
+      : Math.abs(totalBankDiff) < 0.005
+        ? '✓ Matches UPI + Card'
+        : `${totalBankDiff > 0 ? '+' : '−'}${money(Math.abs(totalBankDiff))} vs UPI + Card`
   const rangeLabel = lo === hi ? fmtDate(lo) : `${fmtDate(lo)} – ${fmtDate(hi)}`
 
   const exportCSV = () => {
     const data = [
-      ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total Expenses', 'Balance (Sales - Expenses)'],
+      ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total in Bank', 'Bank − (UPI + Card)', 'Total Expenses', 'Balance (Sales - Expenses)'],
       ...days
         .slice()
         .reverse()
-        .map((d) => [d.date, d.orders, round2(d.sales), round2(d.cash), round2(d.upi), round2(d.card), round2(d.purchases), round2(d.sales - d.purchases)]),
-      ['TOTAL', t.orders, round2(t.sales), round2(t.cash), round2(t.upi), round2(t.card), round2(t.purchases), round2(balance)],
+        .map((d) => [d.date, d.orders, round2(d.sales), round2(d.cash), round2(d.upi), round2(d.card), d.bankDays ? round2(d.bank) : '', d.bankDays ? round2(d.bankDiff) : '', round2(d.purchases), round2(d.sales - d.purchases)]),
+      ['TOTAL', t.orders, round2(t.sales), round2(t.cash), round2(t.upi), round2(t.card), t.bankDays ? round2(t.bank) : '', t.bankDays ? round2(t.bankDiff) : '', round2(t.purchases), round2(balance)],
     ]
     downloadFile(`summary-${lo}_to_${hi}.csv`, toCSV(data), 'text/csv')
   }
@@ -156,6 +173,13 @@ export default function SummaryTab({ sales, purchases }) {
           <Kpi icon={Smartphone} label="UPI received" value={money(t.upi)} />
           <Kpi icon={CreditCard} label="Card received" value={money(t.card)} />
           <Kpi
+            icon={Landmark}
+            label="Total in bank"
+            value={t.bankDays ? money(t.bank) : '–'}
+            sub={bankSub}
+            tone={totalBankDiff != null && Math.abs(totalBankDiff) >= 0.005 ? 'red' : ''}
+          />
+          <Kpi
             icon={balance >= 0 ? TrendingUp : TrendingDown}
             label="Balance (Sales − Expenses)"
             value={money(balance)}
@@ -190,6 +214,8 @@ export default function SummaryTab({ sales, purchases }) {
                   <th className="num">Cash</th>
                   <th className="num">UPI</th>
                   <th className="num">Card</th>
+                  <th className="num">In bank</th>
+                  <th className="num" title="Total in bank − (UPI + Card)">Bank diff</th>
                   <th className="num">Expenses</th>
                   <th className="num">Balance</th>
                 </tr>
@@ -205,6 +231,8 @@ export default function SummaryTab({ sales, purchases }) {
                       <td className="num">{money(d.cash)}</td>
                       <td className="num">{money(d.upi)}</td>
                       <td className="num">{money(d.card)}</td>
+                      <td className="num">{d.bankDays ? money(d.bank) : <span className="muted">–</span>}</td>
+                      <td className="num nowrap"><BankDiff diff={d.bankDays ? round2(d.bankDiff) : null} /></td>
                       <td className="num">{money(d.purchases)}</td>
                       <td className={`num strong ${b < 0 ? 'neg' : 'pos'}`}>{money(b)}</td>
                     </tr>
@@ -219,6 +247,8 @@ export default function SummaryTab({ sales, purchases }) {
                   <td className="num">{money(t.cash)}</td>
                   <td className="num">{money(t.upi)}</td>
                   <td className="num">{money(t.card)}</td>
+                  <td className="num">{t.bankDays ? money(t.bank) : '–'}</td>
+                  <td className="num nowrap"><BankDiff diff={totalBankDiff} /></td>
                   <td className="num">{money(t.purchases)}</td>
                   <td className={`num ${balance < 0 ? 'neg' : 'pos'}`}>{money(balance)}</td>
                 </tr>
