@@ -21,7 +21,10 @@ const PURCHASE_HEADERS = ['ID', 'Date', 'Category', 'Description', 'Amount', 'Pa
 const PURCHASE_NUMBERS = ['amount']
 const CATEGORIES = ['Rent', 'Emp Salary', 'Mob Recharge', 'Management Fees', 'Purchase', 'Other']
 const MODES = ['Cash', 'UPI', 'Card']
-const SUMMARY_HEADERS = ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total Expenses', 'Balance (Sales − Expenses)']
+const SUMMARY_HEADERS = [
+  'Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received',
+  'Total in Bank', 'Bank − (UPI + Card)', 'Total Expenses', 'Balance (Sales − Expenses)',
+]
 
 /* ---------------- menu & setup ---------------- */
 
@@ -69,7 +72,10 @@ function ensureSheets_() {
   const summary = ss.getSheetByName(SUMMARY)
   if (!summary) buildSummary_(ss.insertSheet(SUMMARY))
   else if (summary.getRange('G1').getValue() !== SUMMARY_HEADERS[6]) {
-    summary.getRange(1, 1, 1, SUMMARY_HEADERS.length).setValues([SUMMARY_HEADERS])
+    // older layout without the bank columns: the tab is only formulas, so rebuild it
+    summary.clear()
+    summary.clearConditionalFormatRules()
+    buildSummary_(summary)
   }
   return { sales, purchases }
 }
@@ -138,6 +144,8 @@ function buildSummary_(sh) {
   sh.setFrozenRows(1)
   const sumOf = (sheet, col) =>
     `=ARRAYFORMULA(IF(A2:A="",,SUMIFS(${sheet}!${col}:${col},${sheet}!B:B,A2:A)))`
+  // sum of a Sales column over that day's entries that have "Total in Bank" filled in
+  const bankSum = (col) => `SUMIFS(Sales!${col}:${col},Sales!B:B,A2:A,Sales!I:I,"<>")`
   sh.getRange('A2').setFormula(
     '=IFERROR(SORT(UNIQUE(FILTER(VSTACK(Sales!B2:B,Expenses!B2:B),VSTACK(Sales!B2:B,Expenses!B2:B)<>"")),1,FALSE),"")',
   )
@@ -146,10 +154,51 @@ function buildSummary_(sh) {
   sh.getRange('D2').setFormula(sumOf('Sales', 'G'))
   sh.getRange('E2').setFormula(sumOf('Sales', 'E'))
   sh.getRange('F2').setFormula(sumOf('Sales', 'F'))
-  sh.getRange('G2').setFormula(sumOf('Expenses', 'E'))
-  sh.getRange('H2').setFormula('=ARRAYFORMULA(IF(A2:A="",,C2:C-G2:G))')
+  // Total in Bank: empty when no bank amount was entered for that day
+  sh.getRange('G2').setFormula(
+    '=ARRAYFORMULA(IF(A2:A="",,IF(COUNTIFS(Sales!B:B,A2:A,Sales!I:I,"<>")=0,"",' + bankSum('I') + ')))',
+  )
+  // Bank − (UPI + Card), only over entries with a bank amount
+  sh.getRange('H2').setFormula(
+    '=ARRAYFORMULA(IF(A2:A="",,IF(G2:G="","",ROUND(' + bankSum('I') + '-' + bankSum('E') + '-' + bankSum('F') + ',2))))',
+  )
+  sh.getRange('I2').setFormula(sumOf('Expenses', 'E'))
+  sh.getRange('J2').setFormula('=ARRAYFORMULA(IF(A2:A="",,C2:C-I2:I))')
   sh.getRange('A:A').setNumberFormat('yyyy-mm-dd')
-  sh.getRange('C:H').setNumberFormat('#,##0.00')
+  sh.getRange('C:J').setNumberFormat('#,##0.00')
+
+  // highlight bank differences: green = matches, red = difference
+  const diff = sh.getRange('H2:H')
+  sh.setConditionalFormatRules([
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied('=AND(H2<>"",ABS(H2)>=0.005)')
+      .setBackground('#fde2e1').setFontColor('#b42318').setRanges([diff]).build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied('=AND(H2<>"",ABS(H2)<0.005)')
+      .setBackground('#dcfae6').setFontColor('#067647').setRanges([diff]).build(),
+  ])
+
+  // overview of all days, to the right of the table
+  const overview = [
+    ['Overview (all days)', ''],
+    ['Total Sales', '=SUM(C2:C)'],
+    ['Total Expenses', '=SUM(I2:I)'],
+    ['Balance (Sales − Expenses)', '=SUM(J2:J)'],
+    ['Total in Bank', '=SUM(G2:G)'],
+    ['UPI + Card (days with bank entered)', '=SUM(G2:G)-SUM(H2:H)'],
+    ['Bank difference (Bank − (UPI + Card))', '=ROUND(SUM(H2:H),2)'],
+    ['Days bank entered', '=COUNT(G2:G)'],
+    ['Days with a difference', '=COUNTIF(H2:H,">=0.005")+COUNTIF(H2:H,"<=-0.005")'],
+    ['  more in bank', '=COUNTIF(H2:H,">=0.005")'],
+    ['  less in bank', '=COUNTIF(H2:H,"<=-0.005")'],
+    ['Days with sales but bank not entered', '=COUNTIFS(C2:C,">0",G2:G,"")'],
+  ]
+  sh.getRange(1, 12, overview.length, 2).setValues(overview)
+  sh.getRange('L1').setFontWeight('bold')
+  sh.getRange('M2:M7').setNumberFormat('#,##0.00')
+  sh.getRange('M8:M12').setNumberFormat('0')
+  sh.getRange('L7:M7').setFontWeight('bold')
+  sh.setColumnWidth(12, 260)
 }
 
 /* ---------------- web app ---------------- */

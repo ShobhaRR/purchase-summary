@@ -119,6 +119,10 @@ export default function SummaryTab({ sales, purchases }) {
       : Math.abs(totalBankDiff) < 0.005
         ? '✓ Matches UPI + Card'
         : `${totalBankDiff > 0 ? '+' : '−'}${money(Math.abs(totalBankDiff))} vs UPI + Card`
+  const bankDays = days.filter((d) => d.bankDays)
+  const diffDays = bankDays.filter((d) => Math.abs(d.bankDiff) >= 0.005)
+  const moreDays = diffDays.filter((d) => d.bankDiff > 0).length
+  const missingBank = days.filter((d) => d.sales > 0 && !d.bankDays).length
   const rangeLabel = lo === hi ? fmtDate(lo) : `${fmtDate(lo)} – ${fmtDate(hi)}`
 
   const exportCSV = () => {
@@ -195,6 +199,35 @@ export default function SummaryTab({ sales, purchases }) {
           </span>
           <span className="muted">· Expenses paid by UPI {money(t.pUpi)} · Card {money(t.pCard)}</span>
         </div>
+
+        {days.some((d) => d.sales > 0) && (
+          <div className="cash-note">
+            <Landmark size={16} />
+            {totalBankDiff == null ? (
+              <span>Total in bank not entered for this period.</span>
+            ) : (
+              <span>
+                Bank − (UPI + Card): <BankDiff diff={totalBankDiff} />
+                {' · '}
+                {diffDays.length === 0 ? (
+                  <>all {bankDays.length} {bankDays.length === 1 ? 'day' : 'days'} match</>
+                ) : (
+                  <b className="neg">
+                    {diffDays.length} of {bankDays.length} {bankDays.length === 1 ? 'day' : 'days'} differ
+                  </b>
+                )}
+              </span>
+            )}
+            {diffDays.length > 0 && (
+              <span className="muted">
+                · {moreDays} more in bank · {diffDays.length - moreDays} less in bank
+              </span>
+            )}
+            {missingBank > 0 && totalBankDiff != null && (
+              <span className="muted">· bank not entered on {missingBank} {missingBank === 1 ? 'day' : 'days'}</span>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="card">
