@@ -5,12 +5,15 @@
  * then follow "Google Sheet setup" in the project README.
  */
 
+// The app checks this to make sure the newest script is deployed (raise it when the data layout changes).
+const SCRIPT_VERSION = 2
+
 const SALES = 'Sales'
 const PURCHASES = 'Expenses'
 const OLD_PURCHASES = 'Purchases' // tab name used by the first version
 const SUMMARY = 'Summary'
 
-// 'bank' (Total in Bank) is kept as text so an empty cell stays empty (= not entered)
+// 'bank' (Total in Bank) may be blank = not entered yet
 const SALES_FIELDS = ['id', 'date', 'orders', 'total', 'upi', 'card', 'cash', 'remarks', 'bank']
 const SALES_HEADERS = ['ID', 'Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'Remarks', 'Total in Bank', 'Last Updated']
 const SALES_NUMBERS = ['orders', 'total', 'upi', 'card', 'cash']
@@ -21,10 +24,7 @@ const PURCHASE_HEADERS = ['ID', 'Date', 'Category', 'Description', 'Amount', 'Pa
 const PURCHASE_NUMBERS = ['amount']
 const CATEGORIES = ['Rent', 'Emp Salary', 'Mob Recharge', 'Management Fees', 'Purchase', 'Other']
 const MODES = ['Cash', 'UPI', 'Card']
-const SUMMARY_HEADERS = [
-  'Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received',
-  'Total in Bank', 'Bank − (UPI + Card)', 'Total Expenses', 'Balance (Sales − Expenses)',
-]
+const SUMMARY_HEADERS = ['Date', 'Orders', 'Total Sales', 'Cash Received', 'UPI Received', 'Card Received', 'Total Expenses', 'Balance (Sales − Expenses)']
 
 /* ---------------- menu & setup ---------------- */
 
@@ -72,10 +72,7 @@ function ensureSheets_() {
   const summary = ss.getSheetByName(SUMMARY)
   if (!summary) buildSummary_(ss.insertSheet(SUMMARY))
   else if (summary.getRange('G1').getValue() !== SUMMARY_HEADERS[6]) {
-    // older layout without the bank columns: the tab is only formulas, so rebuild it
-    summary.clear()
-    summary.clearConditionalFormatRules()
-    buildSummary_(summary)
+    summary.getRange(1, 1, 1, SUMMARY_HEADERS.length).setValues([SUMMARY_HEADERS])
   }
   return { sales, purchases }
 }
@@ -110,11 +107,35 @@ function migrateExpenses_(ss) {
 
 /** Older Sales tabs end with "Last Updated" in column I: insert "Total in Bank" before it. */
 function addBankColumn_(sh) {
-  if (sh.getRange('I1').getValue() === SALES_HEADERS[8]) return
+  if (sh.getRange('I1').getValue() === SALES_HEADERS[8]) return repairBankColumn_(sh)
   if (sh.getRange('I1').getValue() === 'Last Updated') sh.insertColumnBefore(9)
   sh.getRange('I1').setValue(SALES_HEADERS[8]).setFontWeight('bold')
   sh.getRange('J1').setValue(SALES_HEADERS[9]).setFontWeight('bold')
   sh.getRange('I:I').setNumberFormat('#,##0.00')
+}
+
+/**
+ * If the sheet was updated before the web app was redeployed, the old script wrote its
+ * "Last Updated" time into "Total in Bank". Move such times back to "Last Updated".
+ */
+function repairBankColumn_(sh) {
+  const n = sh.getLastRow() - 1
+  if (n < 1) return
+  const range = sh.getRange(2, 9, n, 2)
+  const values = range.getValues()
+  let changed = false
+  values.forEach((r) => {
+    if (r[0] instanceof Date) {
+      if (r[1] === '') r[1] = r[0]
+      r[0] = ''
+      changed = true
+    }
+  })
+  if (changed) {
+    range.setValues(values)
+    sh.getRange(2, 9, n, 1).setNumberFormat('#,##0.00')
+    sh.getRange(2, 10, n, 1).setNumberFormat('yyyy-mm-dd hh:mm')
+  }
 }
 
 /** Dropdowns for typing directly into the Expenses tab. */
@@ -144,8 +165,6 @@ function buildSummary_(sh) {
   sh.setFrozenRows(1)
   const sumOf = (sheet, col) =>
     `=ARRAYFORMULA(IF(A2:A="",,SUMIFS(${sheet}!${col}:${col},${sheet}!B:B,A2:A)))`
-  // sum of a Sales column over that day's entries that have "Total in Bank" filled in
-  const bankSum = (col) => `SUMIFS(Sales!${col}:${col},Sales!B:B,A2:A,Sales!I:I,"<>")`
   sh.getRange('A2').setFormula(
     '=IFERROR(SORT(UNIQUE(FILTER(VSTACK(Sales!B2:B,Expenses!B2:B),VSTACK(Sales!B2:B,Expenses!B2:B)<>"")),1,FALSE),"")',
   )
@@ -154,51 +173,10 @@ function buildSummary_(sh) {
   sh.getRange('D2').setFormula(sumOf('Sales', 'G'))
   sh.getRange('E2').setFormula(sumOf('Sales', 'E'))
   sh.getRange('F2').setFormula(sumOf('Sales', 'F'))
-  // Total in Bank: empty when no bank amount was entered for that day
-  sh.getRange('G2').setFormula(
-    '=ARRAYFORMULA(IF(A2:A="",,IF(COUNTIFS(Sales!B:B,A2:A,Sales!I:I,"<>")=0,"",' + bankSum('I') + ')))',
-  )
-  // Bank − (UPI + Card), only over entries with a bank amount
-  sh.getRange('H2').setFormula(
-    '=ARRAYFORMULA(IF(A2:A="",,IF(G2:G="","",ROUND(' + bankSum('I') + '-' + bankSum('E') + '-' + bankSum('F') + ',2))))',
-  )
-  sh.getRange('I2').setFormula(sumOf('Expenses', 'E'))
-  sh.getRange('J2').setFormula('=ARRAYFORMULA(IF(A2:A="",,C2:C-I2:I))')
+  sh.getRange('G2').setFormula(sumOf('Expenses', 'E'))
+  sh.getRange('H2').setFormula('=ARRAYFORMULA(IF(A2:A="",,C2:C-G2:G))')
   sh.getRange('A:A').setNumberFormat('yyyy-mm-dd')
-  sh.getRange('C:J').setNumberFormat('#,##0.00')
-
-  // highlight bank differences: green = matches, red = difference
-  const diff = sh.getRange('H2:H')
-  sh.setConditionalFormatRules([
-    SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=AND(H2<>"",ABS(H2)>=0.005)')
-      .setBackground('#fde2e1').setFontColor('#b42318').setRanges([diff]).build(),
-    SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=AND(H2<>"",ABS(H2)<0.005)')
-      .setBackground('#dcfae6').setFontColor('#067647').setRanges([diff]).build(),
-  ])
-
-  // overview of all days, to the right of the table
-  const overview = [
-    ['Overview (all days)', ''],
-    ['Total Sales', '=SUM(C2:C)'],
-    ['Total Expenses', '=SUM(I2:I)'],
-    ['Balance (Sales − Expenses)', '=SUM(J2:J)'],
-    ['Total in Bank', '=SUM(G2:G)'],
-    ['UPI + Card (days with bank entered)', '=SUM(G2:G)-SUM(H2:H)'],
-    ['Bank difference (Bank − (UPI + Card))', '=ROUND(SUM(H2:H),2)'],
-    ['Days bank entered', '=COUNT(G2:G)'],
-    ['Days with a difference', '=COUNTIF(H2:H,">=0.005")+COUNTIF(H2:H,"<=-0.005")'],
-    ['  more in bank', '=COUNTIF(H2:H,">=0.005")'],
-    ['  less in bank', '=COUNTIF(H2:H,"<=-0.005")'],
-    ['Days with sales but bank not entered', '=COUNTIFS(C2:C,">0",G2:G,"")'],
-  ]
-  sh.getRange(1, 12, overview.length, 2).setValues(overview)
-  sh.getRange('L1').setFontWeight('bold')
-  sh.getRange('M2:M7').setNumberFormat('#,##0.00')
-  sh.getRange('M8:M12').setNumberFormat('0')
-  sh.getRange('L7:M7').setFontWeight('bold')
-  sh.setColumnWidth(12, 260)
+  sh.getRange('C:H').setNumberFormat('#,##0.00')
 }
 
 /* ---------------- web app ---------------- */
@@ -209,8 +187,9 @@ function doGet(e) {
     const { sales, purchases } = ensureSheets_()
     return json_({
       ok: true,
-      sales: readAll_(sales, SALES_FIELDS, SALES_NUMBERS),
-      purchases: readAll_(purchases, PURCHASE_FIELDS, PURCHASE_NUMBERS),
+      version: SCRIPT_VERSION,
+      sales: readAll_(sales, SALES_FIELDS, SALES_NUMBERS, SALES_HEADERS),
+      purchases: readAll_(purchases, PURCHASE_FIELDS, PURCHASE_NUMBERS, PURCHASE_HEADERS),
     })
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err) })
@@ -226,29 +205,29 @@ function doPost(e) {
     const { sales, purchases } = ensureSheets_()
     switch (body.action) {
       case 'saveSale':
-        upsertMany_(sales, SALES_FIELDS, [body.record])
+        upsertMany_(sales, SALES_FIELDS, SALES_HEADERS, [body.record])
         break
       case 'deleteSale':
         remove_(sales, body.id)
         break
       case 'savePurchase':
-        upsertMany_(purchases, PURCHASE_FIELDS, [body.record])
+        upsertMany_(purchases, PURCHASE_FIELDS, PURCHASE_HEADERS, [body.record])
         break
       case 'deletePurchase':
         remove_(purchases, body.id)
         break
       case 'saveMany':
-        upsertMany_(sales, SALES_FIELDS, body.sales || [])
-        upsertMany_(purchases, PURCHASE_FIELDS, body.purchases || [])
+        upsertMany_(sales, SALES_FIELDS, SALES_HEADERS, body.sales || [])
+        upsertMany_(purchases, PURCHASE_FIELDS, PURCHASE_HEADERS, body.purchases || [])
         break
       case 'replaceAll':
-        replaceAll_(sales, SALES_FIELDS, body.sales || [])
-        replaceAll_(purchases, PURCHASE_FIELDS, body.purchases || [])
+        replaceAll_(sales, SALES_FIELDS, SALES_HEADERS, body.sales || [])
+        replaceAll_(purchases, PURCHASE_FIELDS, PURCHASE_HEADERS, body.purchases || [])
         break
       default:
         throw new Error('Unknown action: ' + body.action)
     }
-    return json_({ ok: true })
+    return json_({ ok: true, version: SCRIPT_VERSION })
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err) })
   } finally {
@@ -266,43 +245,70 @@ function tz_() {
   return SpreadsheetApp.getActive().getSpreadsheetTimeZone()
 }
 
+/** Column number (1-based) of each field, found by its header name so column order never matters. */
+function columnsOf_(sh, fields, headers) {
+  const lastCol = Math.max(sh.getLastColumn(), 1)
+  const row = sh.getRange(1, 1, 1, lastCol).getValues()[0].map((h) => String(h).trim())
+  const cols = {}
+  fields.forEach((f, i) => {
+    const at = row.indexOf(headers[i])
+    cols[f] = at < 0 ? i + 1 : at + 1 // header renamed by hand: fall back to the standard position
+  })
+  const upd = row.indexOf('Last Updated')
+  cols._updated = upd < 0 ? fields.length + 1 : upd + 1
+  cols._width = Math.max(lastCol, cols._updated, ...fields.map((f) => cols[f]))
+  return cols
+}
+
+/** A money cell that may be blank. Anything that is not a number (e.g. a date) counts as blank. */
+function optionalNumber_(v) {
+  if (v === '' || v === null || v instanceof Date) return ''
+  const n = Number(String(v).replace(/[,\s₹]/g, ''))
+  return isFinite(n) ? n : ''
+}
+
 /** Reads all rows. Rows typed directly into the sheet without an ID get one. */
-function readAll_(sh, fields, numberFields) {
+function readAll_(sh, fields, numberFields, headers) {
   const n = sh.getLastRow() - 1
   if (n < 1) return []
   const tz = tz_()
-  const values = sh.getRange(2, 1, n, fields.length).getValues()
+  const cols = columnsOf_(sh, fields, headers)
+  const values = sh.getRange(2, 1, n, cols._width).getValues()
   const out = []
   let idsChanged = false
   values.forEach((r) => {
-    if (r.every((v) => v === '')) return
-    if (r[0] === '') {
-      r[0] = Utilities.getUuid()
+    if (fields.every((f) => r[cols[f] - 1] === '')) return
+    if (r[cols.id - 1] === '') {
+      r[cols.id - 1] = Utilities.getUuid()
       idsChanged = true
     }
     const o = {}
-    fields.forEach((f, i) => {
-      let v = r[i]
+    fields.forEach((f) => {
+      let v = r[cols[f] - 1]
       if (f === 'date') v = v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v)
       else if (numberFields.indexOf(f) >= 0) v = Number(v) || 0
+      else if (f === 'bank') v = optionalNumber_(v)
       else v = String(v)
       o[f] = v
     })
     out.push(o)
   })
-  if (idsChanged) sh.getRange(2, 1, n, 1).setValues(values.map((r) => [r[0]]))
+  if (idsChanged) sh.getRange(2, cols.id, n, 1).setValues(values.map((r) => [r[cols.id - 1]]))
   return out
 }
 
-function toRow_(rec, fields, now, tz) {
-  const row = fields.map((f) => {
-    const v = rec[f]
-    if (f === 'date') return Utilities.parseDate(String(v), tz, 'yyyy-MM-dd')
-    if (v === null || v === undefined) return ''
-    if (typeof v === 'string' && /^[=+\-@]/.test(v)) return "'" + v // never treat text as a formula
-    return v
+/** Puts a record's values into a full-width row (existing = the row already in the sheet, if any). */
+function toRow_(rec, fields, cols, now, tz, existing) {
+  const row = existing ? existing.slice() : new Array(cols._width).fill('')
+  fields.forEach((f) => {
+    let v = rec[f]
+    if (f === 'date') v = Utilities.parseDate(String(v), tz, 'yyyy-MM-dd')
+    else if (f === 'bank') v = v === null || v === undefined || v === '' ? '' : Number(v)
+    else if (v === null || v === undefined) v = ''
+    else if (typeof v === 'string' && /^[=+\-@]/.test(v)) v = "'" + v // never treat text as a formula
+    row[cols[f] - 1] = v
   })
-  row.push(now)
+  if (cols._updated) row[cols._updated - 1] = now
   return row
 }
 
@@ -318,21 +324,23 @@ function idRows_(sh) {
   return map
 }
 
-function upsertMany_(sh, fields, records) {
+function upsertMany_(sh, fields, headers, records) {
   if (!records.length) return
   const tz = tz_()
   const now = new Date()
+  const cols = columnsOf_(sh, fields, headers)
   const rows = idRows_(sh)
   const toAppend = []
   records.forEach((rec) => {
     if (!rec || !rec.id) throw new Error('Record without id')
-    const row = toRow_(rec, fields, now, tz)
     const at = rows[String(rec.id)]
-    if (at) sh.getRange(at, 1, 1, row.length).setValues([row])
-    else toAppend.push(row)
+    if (at) {
+      const range = sh.getRange(at, 1, 1, cols._width)
+      range.setValues([toRow_(rec, fields, cols, now, tz, range.getValues()[0])])
+    } else toAppend.push(toRow_(rec, fields, cols, now, tz))
   })
   if (toAppend.length) {
-    sh.getRange(sh.getLastRow() + 1, 1, toAppend.length, toAppend[0].length).setValues(toAppend)
+    sh.getRange(sh.getLastRow() + 1, 1, toAppend.length, cols._width).setValues(toAppend)
   }
 }
 
@@ -341,12 +349,13 @@ function remove_(sh, id) {
   if (at) sh.deleteRow(at)
 }
 
-function replaceAll_(sh, fields, records) {
+function replaceAll_(sh, fields, headers, records) {
   const n = sh.getLastRow() - 1
   if (n > 0) sh.getRange(2, 1, n, sh.getLastColumn()).clearContent()
   if (!records.length) return
   const tz = tz_()
   const now = new Date()
-  const rows = records.map((rec) => toRow_(rec, fields, now, tz))
-  sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows)
+  const cols = columnsOf_(sh, fields, headers)
+  const rows = records.map((rec) => toRow_(rec, fields, cols, now, tz))
+  sh.getRange(2, 1, rows.length, cols._width).setValues(rows)
 }

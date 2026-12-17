@@ -145,11 +145,11 @@ export default function SalesTab({ sales, dispatch }) {
 
   const exportCSV = () => {
     const data = [
-      ['Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'Total in Bank', 'Bank − (UPI + Card)', 'Remarks'],
+      ['Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'UPI + Card', 'Total in Bank', 'Bank − (UPI + Card)', 'Remarks'],
       ...rows
         .slice()
         .reverse()
-        .map((s) => [s.date, s.orders, s.total, s.upi, s.card, s.cash, s.bank ?? '', bankDiff(s.bank, s.upi, s.card) ?? '', s.remarks]),
+        .map((s) => [s.date, s.orders, s.total, s.upi, s.card, s.cash, round2(s.upi + s.card), s.bank ?? '', bankDiff(s.bank, s.upi, s.card) ?? '', s.remarks]),
       [
         'TOTAL',
         totals.orders,
@@ -157,6 +157,7 @@ export default function SalesTab({ sales, dispatch }) {
         round2(totals.upi),
         round2(totals.card),
         round2(totals.cash),
+        round2(totals.upi + totals.card),
         totals.bankDays ? round2(totals.bank) : '',
         totals.bankDays ? round2(totals.bankDiff) : '',
         '',
@@ -281,8 +282,9 @@ export default function SalesTab({ sales, dispatch }) {
                   <th className="num">UPI</th>
                   <th className="num">Card</th>
                   <th className="num">Cash</th>
+                  <th className="num" title="UPI + Card = money that should reach the bank">UPI + Card</th>
                   <th className="num">In bank</th>
-                  <th className="num" title="Total in bank − (UPI + Card)">Bank diff</th>
+                  <th className="num" title="Total in bank − (UPI + Card)">Difference</th>
                   <th>Remarks</th>
                   <th className="no-print"></th>
                 </tr>
@@ -296,6 +298,7 @@ export default function SalesTab({ sales, dispatch }) {
                     <td className="num">{money(s.upi)}</td>
                     <td className="num">{money(s.card)}</td>
                     <td className="num">{money(s.cash)}</td>
+                    <td className="num">{money(s.upi + s.card)}</td>
                     <td className="num">{s.bank == null ? <span className="muted">–</span> : money(s.bank)}</td>
                     <td className="num nowrap"><BankDiff diff={bankDiff(s.bank, s.upi, s.card)} /></td>
                     <td className="remarks">{s.remarks}</td>
@@ -314,6 +317,7 @@ export default function SalesTab({ sales, dispatch }) {
                   <td className="num">{money(totals.upi)}</td>
                   <td className="num">{money(totals.card)}</td>
                   <td className="num">{money(totals.cash)}</td>
+                  <td className="num">{money(totals.upi + totals.card)}</td>
                   <td className="num">{totals.bankDays ? money(totals.bank) : '–'}</td>
                   <td className="num nowrap">
                     <BankDiff diff={totals.bankDays ? round2(totals.bankDiff) : null} />

@@ -3,6 +3,11 @@ import { EXPENSE_CATEGORIES, num } from './utils.js'
 const REACH_ERROR =
   'Could not reach the Google Sheet. Check the Web app URL, that the deployment has access "Anyone", and your internet connection.'
 
+/** Must match SCRIPT_VERSION in google-apps-script/Code.gs. */
+const SCRIPT_VERSION = 2
+const OLD_SCRIPT_ERROR =
+  'The Google Sheet script is out of date, so "Total in bank" is not saved. In Apps Script paste the new Code.gs, then Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy.'
+
 async function readJSON(res) {
   let data
   try {
@@ -46,6 +51,7 @@ export async function sheetLoad(cfg) {
     throw new Error(REACH_ERROR)
   }
   const data = await readJSON(res)
+  if (!(data.version >= SCRIPT_VERSION)) throw new Error(OLD_SCRIPT_ERROR)
   return {
     sales: (data.sales || []).filter((s) => s.date).map(normSale),
     purchases: (data.purchases || []).filter((p) => p.date).map(normPurchase),
