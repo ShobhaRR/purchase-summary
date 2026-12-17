@@ -22,6 +22,8 @@ const normSale = (s) => ({
   upi: num(s.upi),
   card: num(s.card),
   cash: num(s.cash),
+  // blank = not entered yet (older entries), so it is not shown as a mismatch
+  bank: s.bank === '' || s.bank == null ? null : num(s.bank),
   remarks: s.remarks ? String(s.remarks) : '',
 })
 

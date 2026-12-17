@@ -10,8 +10,9 @@ const PURCHASES = 'Expenses'
 const OLD_PURCHASES = 'Purchases' // tab name used by the first version
 const SUMMARY = 'Summary'
 
-const SALES_FIELDS = ['id', 'date', 'orders', 'total', 'upi', 'card', 'cash', 'remarks']
-const SALES_HEADERS = ['ID', 'Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'Remarks', 'Last Updated']
+// 'bank' (Total in Bank) is kept as text so an empty cell stays empty (= not entered)
+const SALES_FIELDS = ['id', 'date', 'orders', 'total', 'upi', 'card', 'cash', 'remarks', 'bank']
+const SALES_HEADERS = ['ID', 'Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'Remarks', 'Total in Bank', 'Last Updated']
 const SALES_NUMBERS = ['orders', 'total', 'upi', 'card', 'cash']
 
 // Expenses (called "purchases" in the app's code)
@@ -60,6 +61,7 @@ function checkKey_(key) {
 function ensureSheets_() {
   const ss = SpreadsheetApp.getActive()
   const sales = ensureSheet_(ss, SALES, SALES_HEADERS, 'D:G')
+  addBankColumn_(sales)
   migrateExpenses_(ss)
   const isNew = !ss.getSheetByName(PURCHASES)
   const purchases = ensureSheet_(ss, PURCHASES, PURCHASE_HEADERS, 'E:E')
@@ -98,6 +100,15 @@ function migrateExpenses_(ss) {
   }
   sh.getRange(1, 1, 1, PURCHASE_HEADERS.length).setValues([PURCHASE_HEADERS]).setFontWeight('bold')
   addExpenseDropdowns_(sh)
+}
+
+/** Older Sales tabs end with "Last Updated" in column I: insert "Total in Bank" before it. */
+function addBankColumn_(sh) {
+  if (sh.getRange('I1').getValue() === SALES_HEADERS[8]) return
+  if (sh.getRange('I1').getValue() === 'Last Updated') sh.insertColumnBefore(9)
+  sh.getRange('I1').setValue(SALES_HEADERS[8]).setFontWeight('bold')
+  sh.getRange('J1').setValue(SALES_HEADERS[9]).setFontWeight('bold')
+  sh.getRange('I:I').setNumberFormat('#,##0.00')
 }
 
 /** Dropdowns for typing directly into the Expenses tab. */

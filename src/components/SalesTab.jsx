@@ -19,10 +19,20 @@ const emptyForm = () => ({
   upi: '',
   card: '',
   cash: '',
+  bank: '',
   remarks: '',
 })
 
 const SPLIT = ['upi', 'card', 'cash']
+
+/** Bank amount minus (UPI + Card), or null when the bank amount was not entered. */
+const bankDiff = (bank, upi, card) => (bank == null ? null : round2(bank - upi - card))
+
+function BankDiff({ diff }) {
+  if (diff == null) return <span className="muted">–</span>
+  if (Math.abs(diff) < 0.005) return <span className="pos">✓ Matches</span>
+  return <span className="neg">{diff > 0 ? '+' : '−'}{money(Math.abs(diff))}</span>
+}
 
 export default function SalesTab({ sales, dispatch }) {
   const [form, setForm] = useState(emptyForm)
@@ -65,11 +75,12 @@ export default function SalesTab({ sales, dispatch }) {
       upi: round2(num(form.upi)),
       card: round2(num(form.card)),
       cash: round2(num(form.cash)),
+      bank: form.bank === '' ? null : round2(num(form.bank)),
       remarks: form.remarks.trim(),
     }
     if (!rec.date) return setError('Pick a date.')
     if (rec.total <= 0) return setError('Enter the total sales amount (or the UPI / Card / Cash amounts).')
-    if ([rec.upi, rec.card, rec.cash, rec.total].some((n) => n < 0))
+    if ([rec.upi, rec.card, rec.cash, rec.total, rec.bank ?? 0].some((n) => n < 0))
       return setError('Amounts cannot be negative.')
 
     if (editingId) {
@@ -97,6 +108,7 @@ export default function SalesTab({ sales, dispatch }) {
       upi: s.upi ? String(s.upi) : '',
       card: s.card ? String(s.card) : '',
       cash: s.cash ? String(s.cash) : '',
+      bank: s.bank == null ? '' : String(s.bank),
       remarks: s.remarks || '',
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -123,18 +135,32 @@ export default function SalesTab({ sales, dispatch }) {
       upi: t.upi + s.upi,
       card: t.card + s.card,
       cash: t.cash + s.cash,
+      bank: t.bank + (s.bank ?? 0),
+      // difference only over days where the bank amount was entered
+      bankDiff: t.bankDiff + (s.bank == null ? 0 : s.bank - s.upi - s.card),
+      bankDays: t.bankDays + (s.bank == null ? 0 : 1),
     }),
-    { orders: 0, total: 0, upi: 0, card: 0, cash: 0 },
+    { orders: 0, total: 0, upi: 0, card: 0, cash: 0, bank: 0, bankDiff: 0, bankDays: 0 },
   )
 
   const exportCSV = () => {
     const data = [
-      ['Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'Remarks'],
+      ['Date', 'Orders', 'Total Sales', 'UPI', 'Card', 'Cash', 'Total in Bank', 'Bank − (UPI + Card)', 'Remarks'],
       ...rows
         .slice()
         .reverse()
-        .map((s) => [s.date, s.orders, s.total, s.upi, s.card, s.cash, s.remarks]),
-      ['TOTAL', totals.orders, round2(totals.total), round2(totals.upi), round2(totals.card), round2(totals.cash), ''],
+        .map((s) => [s.date, s.orders, s.total, s.upi, s.card, s.cash, s.bank ?? '', bankDiff(s.bank, s.upi, s.card) ?? '', s.remarks]),
+      [
+        'TOTAL',
+        totals.orders,
+        round2(totals.total),
+        round2(totals.upi),
+        round2(totals.card),
+        round2(totals.cash),
+        totals.bankDays ? round2(totals.bank) : '',
+        totals.bankDays ? round2(totals.bankDiff) : '',
+        '',
+      ],
     ]
     downloadFile(`sales-${month || 'all'}.csv`, toCSV(data), 'text/csv')
   }
@@ -185,6 +211,18 @@ export default function SalesTab({ sales, dispatch }) {
               className="strong"
             />
           </label>
+          <label>
+            Total in bank (₹) <span className="muted">(optional)</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={form.bank}
+              onChange={update('bank')}
+              placeholder={`UPI + Card = ${money(round2(num(form.upi) + num(form.card)))}`}
+            />
+          </label>
           <label className="span-full">
             Remarks <span className="muted">(optional)</span>
             <input type="text" value={form.remarks} onChange={update('remarks')} placeholder="e.g. festival rush, shop closed early" />
@@ -196,6 +234,18 @@ export default function SalesTab({ sales, dispatch }) {
             Total {money(num(form.total))} does not match UPI + Card + Cash ({money(splitSum)}). You can still save it.
           </p>
         )}
+        {form.bank !== '' && (() => {
+          const expected = round2(num(form.upi) + num(form.card))
+          const diff = bankDiff(round2(num(form.bank)), num(form.upi), num(form.card))
+          return Math.abs(diff) < 0.005 ? (
+            <p className="success">Bank amount matches UPI + Card ({money(expected)}).</p>
+          ) : (
+            <p className="warn">
+              Bank {money(num(form.bank))} is {diff > 0 ? 'more' : 'less'} than UPI + Card ({money(expected)}) by{' '}
+              {money(Math.abs(diff))}. You can still save it.
+            </p>
+          )
+        })()}
         {error && <p className="error">{error}</p>}
 
         <div className="form-actions">
@@ -231,6 +281,8 @@ export default function SalesTab({ sales, dispatch }) {
                   <th className="num">UPI</th>
                   <th className="num">Card</th>
                   <th className="num">Cash</th>
+                  <th className="num">In bank</th>
+                  <th className="num" title="Total in bank − (UPI + Card)">Bank diff</th>
                   <th>Remarks</th>
                   <th className="no-print"></th>
                 </tr>
@@ -244,6 +296,8 @@ export default function SalesTab({ sales, dispatch }) {
                     <td className="num">{money(s.upi)}</td>
                     <td className="num">{money(s.card)}</td>
                     <td className="num">{money(s.cash)}</td>
+                    <td className="num">{s.bank == null ? <span className="muted">–</span> : money(s.bank)}</td>
+                    <td className="num nowrap"><BankDiff diff={bankDiff(s.bank, s.upi, s.card)} /></td>
                     <td className="remarks">{s.remarks}</td>
                     <td className="actions no-print">
                       <button className="icon-btn" onClick={() => edit(s)} title="Edit"><Pencil size={15} /></button>
@@ -260,6 +314,10 @@ export default function SalesTab({ sales, dispatch }) {
                   <td className="num">{money(totals.upi)}</td>
                   <td className="num">{money(totals.card)}</td>
                   <td className="num">{money(totals.cash)}</td>
+                  <td className="num">{totals.bankDays ? money(totals.bank) : '–'}</td>
+                  <td className="num nowrap">
+                    <BankDiff diff={totals.bankDays ? round2(totals.bankDiff) : null} />
+                  </td>
                   <td colSpan={2}></td>
                 </tr>
               </tfoot>
